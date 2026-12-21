@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Secrets and local runtime files: never committed
+.env
+var/
+
+# Editor and OS clutter
+.DS_Store
+.superpowers/
+
+# the agent scorecards from real-model runs (local results, not source)
+procure_to_pay_agent/evaluations/results/

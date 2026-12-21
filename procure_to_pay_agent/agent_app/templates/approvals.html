@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+{% block title %}Approvals{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Approvals</h1>
+  <div class="sub">{% if may_decide %}You decide here or on each case page. Approving makes the change after the
+    application checks it again; a rejection needs a reason.{% else %}Only the Manager decides. You can see what is
+    waiting and what was decided.{% endif %}</div></div></div>
+
+<div class="card">
+  <h2>Waiting for a decision ({{ pending | length }})</h2>
+  {% for item in pending %}
+  <article class="request" id="request-{{ item.request_id }}">
+    <div class="request-head">
+      <div><strong><a href="{{ item.case_link }}">#{{ item.request_id }} · {{ item.summary }}</a></strong></div>
+      <span class="chip small info">{{ request_kinds.get(item.request_type, item.request_type) }}</span>
+    </div>
+    <p class="muted small">Asked by {{ item.requested_by }}{% if item.requested_via == "mcp" %} through {{ item.agent_name | client_name }}{% elif item.agent_name %} with the agent{% endif %} · {{ item.requested_at | when }}</p>
+    {% if item.reason %}<p>{{ item.reason }}</p>{% endif %}
+    {% for citation in item.policy_citations or [] %}<span class="cite">{{ citation | cite_label }}</span>{% endfor %}
+    {% if may_decide %}
+    <div class="row-buttons" style="margin-top: 10px">
+      <form method="post" action="/approvals/{{ item.request_id }}/approve">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="primary">{{ item.decision.button }}</button>
+      </form>
+      <form method="post" action="/approvals/{{ item.request_id }}/reject" class="reject-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="note" maxlength="1000" placeholder="Reason for rejecting" aria-label="Reason for rejecting request {{ item.request_id }}">
+        <button type="submit">Reject</button>
+      </form>
+    </div>
+    {% endif %}
+  </article>
+  {% else %}<p class="hint">Nothing is waiting for approval.</p>{% endfor %}
+</div>
+
+{% if decided %}
+<div class="card">
+  <h2>Recently decided</h2>
+  <table>
+    <thead><tr><th>#</th><th>Request</th><th>Decision</th><th>When</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for item in decided %}
+      <tr><td><a href="{{ item.case_link }}">{{ item.request_id }}</a></td><td>{{ item.summary }}</td>
+        <td><span class="chip small {{ item.status | status_tone }}">{{ "Approved" if item.status == "applied" else item.status | status_label }}</span></td>
+        <td class="nowrap muted">{{ item.decided_at | when }}</td>
+        <td>{% if item.status == "rejected" %}Reason: {{ item.decision_note }}{% else %}{{ item.result_summary }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
