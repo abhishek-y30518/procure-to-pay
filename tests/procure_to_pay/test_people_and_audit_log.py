@@ -52,6 +52,24 @@ def test_masking_by_field_name_and_secrets_never_logged():
     assert masked["amount"] == "650.00"
 
 
+def test_masking_hides_licence_pan_aadhaar_and_labelled_account_numbers():
+    masked = mask_text("Drug Licence No: 20B/MH/2021/4471; driving licence MH-12-2019-0012345; "
+                       "PAN AAECD1234F; Aadhaar 2345 6789 0123; A/c No. 00123345; Account number 7788123; "
+                       "invoice BOS-INV-2041 for PO-1001, accounts payable, 3 lines, total 1234567.50")
+    for personal in ("20B/MH/2021/4471", "0012345", "AAECD1234F", "2345 6789 0123", "00123345", "7788123"):
+        assert personal not in masked, personal
+    assert "Licence No: ****4471" in masked and "****234F" in masked and "****0123" in masked
+    for kept in ("BOS-INV-2041", "PO-1001", "accounts payable", "3 lines", "1234567.50"):
+        assert kept in masked, kept  # business references and amounts stay readable
+
+
+def test_masking_by_field_name_covers_any_licence_or_account_field():
+    masked = mask({"drug_licence_number": "20B/MH/2021/4471", "trade_license": "TL-998877", "pan": "AAECD1234F",
+                   "savings_account_no": "000123456", "aadhaar": "2345 6789 0123", "po_number": "PO-1001"})
+    assert masked == {"drug_licence_number": "****4471", "trade_license": "****8877", "pan": "****234F",
+                      "savings_account_no": "****3456", "aadhaar": "****0123", "po_number": "PO-1001"}
+
+
 # --------------------------------------------------------------------------- the audit log
 
 def test_requests_and_refusals_are_audited_with_masked_details(session):
@@ -76,7 +94,7 @@ def test_new_supplier_details_are_masked_in_the_audit_log(session):
     session.flush()
     event = session.scalars(select(AuditEvent).where(AuditEvent.event_type == "change_requested")
                             .order_by(AuditEvent.id.desc())).first()
-    for personal in ("38012345678", "98220", "sunita.pawar@", "27AAECD1234F1Z5"):
+    for personal in ("38012345678", "98220", "sunita.pawar@", "27AAECD1234F1Z5", "AAECD1234F", "Sunita"):
         assert personal not in str(event.details), personal
 
 

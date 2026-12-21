@@ -1,0 +1,69 @@
+{% extends "layout.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Audit log</h1>
+  <div class="sub">Every agent step, tool call, request, approval, refusal and login, newest first. Personal data is
+    masked before it is stored: people appear as role, initials and employee code, and names, phone numbers,
+    account and licence numbers never appear in full. Nobody can change or delete a line.</div></div></div>
+
+<div class="card">
+  <nav class="tabs" aria-label="Whose activity">
+    {% for value, label in tabs %}
+    <a href="/audit?{{ dict(search, tab=value) | urlencode }}" {% if tab == value %}class="on" aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form method="get" action="/audit" class="filters">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="field"><label for="event_type">Event</label>
+      <select id="event_type" name="event_type">{% for value, label in event_types %}
+        <option value="{{ value }}" {% if chosen.event_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="outcome">Outcome</label>
+      <select id="outcome" name="outcome">{% for value, label in outcomes %}
+        <option value="{{ value }}" {% if chosen.outcome == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="channel">Channel</label>
+      <select id="channel" name="channel">{% for value, label in channels %}
+        <option value="{{ value }}" {% if chosen.channel == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    {% if tab == "everyone" %}
+    <div class="field"><label for="role">Role</label>
+      <select id="role" name="role">{% for value, label in roles %}
+        <option value="{{ value }}" {% if chosen.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+    <div class="field"><label for="text">Search</label>
+      <input id="text" name="text" maxlength="100" value="{{ chosen.text }}" placeholder="Invoice, PO, action, EMP code"></div>
+    <div class="field"><label for="run_id">Agent run</label>
+      <input id="run_id" name="run_id" maxlength="64" value="{{ chosen.run_id }}" placeholder="run-…"></div>
+    <button type="submit">Filter</button>
+  </form>
+  <table class="audit">
+    <thead><tr><th>When</th><th>Who</th><th>Channel</th><th>What happened</th><th>Record</th><th>Outcome</th></tr></thead>
+    <tbody>
+    {% for event in found.results %}
+      <tr class="audit-row">
+        <td class="nowrap muted">{{ event.occurred_at | when }}</td>
+        <td>{{ event.who }}</td>
+        <td class="nowrap">{{ event.channel | upper }}{% if event.agent_name %}<br><span class="muted small">{{ event.agent_name | client_name }}</span>{% endif %}</td>
+        <td>{{ event.summary or event.action }}
+          {% if event.run_id %}<br><a class="small" href="/audit?{{ {'tab': 'everyone', 'run_id': event.run_id} | urlencode }}">run {{ event.run_id }}</a>{% endif %}
+          {% if event.details %}<details class="small"><summary>Details ({{ event.event_type }})</summary>
+            <dl class="audit-details">{% for key, value in event.details.items() %}
+              <dt>{{ key }}</dt><dd>{{ value if value is string else value | tojson }}</dd>{% endfor %}</dl>
+          </details>{% endif %}</td>
+        <td class="nowrap">{{ event.target_reference or "—" }}</td>
+        <td><span class="chip small {{ {'success': 'good', 'refused': 'bad', 'error': 'warn'}.get(event.outcome, 'plain') }}">{{ event.outcome | capitalize }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="hint">No audit lines match this view.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="pages">
+    <span>{{ found.total }} line{{ "" if found.total == 1 else "s" }} · page {{ page }} of {{ pages }}</span>
+    <span>{% if page > 1 %}<a href="/audit?{{ dict(search, tab=tab, page=page - 1) | urlencode }}">← Newer</a>{% endif %}
+      {% if page < pages %}&nbsp; <a href="/audit?{{ dict(search, tab=tab, page=page + 1) | urlencode }}">Older →</a>{% endif %}</span>
+  </div>
+</div>
+{% endblock %}

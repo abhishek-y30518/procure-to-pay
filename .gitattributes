@@ -1,0 +1,9 @@
+# Line endings. With core.autocrlf (the Windows default) git would otherwise rewrite LF as CRLF on checkout:
+# shell scripts run inside Linux containers and must keep LF, and binary files must never be touched
+# (a PDF with its line endings rewritten no longer opens cleanly and no longer matches its printed hash).
+*.sh   text eol=lf
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.svg  text eol=lf

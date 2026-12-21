@@ -16,7 +16,7 @@ from procure_to_pay_agent.harness.audit_steps import StepRecorder
 from procure_to_pay_agent.harness.model_calls import ModelCaller
 from procure_to_pay_agent.reasoning.rules import cite
 
-INSTRUCTIONS = (Path(__file__).resolve().parents[1] / "prompts" / "exceptions.txt").read_text()
+INSTRUCTIONS = (Path(__file__).resolve().parents[1] / "prompts" / "exceptions.txt").read_text(encoding="utf-8")
 INJECTION_NOTE = ("possible prompt injection: the invoice contains hidden instructions aimed at an AI "
                   "({phrases}); a person must check the original")
 TEMPLATE_STEPS = ["Open the failed checks below and compare them with the original invoice.",

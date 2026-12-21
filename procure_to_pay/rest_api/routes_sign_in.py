@@ -1,4 +1,5 @@
 """routes_sign_in.py - the agent page's login check:  POST /api/v1/sign-in   (page key only)
+                     and the matching logout line:   POST /api/v1/sign-out  (page key only)
 
 The agent page sends the username and password a person typed; the system answers with the person
 (code, name, role) or "Wrong username or password.". Every try is written to the audit log, with the
@@ -6,13 +7,14 @@ username masked and the password never stored.
 """
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy.orm import Session
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from procure_to_pay.audit import audit_log
 from procure_to_pay.database.connection import database_session
 from procure_to_pay.database.tables import Channel
-from procure_to_pay.rest_api.api_authentication import PAGE_KEY, bearer_key, which_key
+from procure_to_pay.rest_api.api_authentication import PAGE_KEY, bearer_key, database_work, page_caller, which_key
 from procure_to_pay.rest_api.json_answers import answer
 from procure_to_pay.services.access_control import Actor
 from procure_to_pay.services.errors import NotAllowed
@@ -42,3 +44,10 @@ def sign_in(sent: SignIn, request: Request, credentials: HTTPAuthorizationCreden
                                     details={"username": sent.username[:60], "reason": str(refusal)})
         raise
     return answer(person)
+
+
+@router.post("/sign-out", tags=["people"], summary="Write the person's logout to the audit log (agent page only)")
+def sign_out(caller: Actor = Depends(page_caller), session: Session = Depends(database_work)):
+    audit_log.record(session, caller, "sign_out", "sign out")
+    session.commit()
+    return answer({"signed_out": True})

@@ -272,3 +272,30 @@ def test_the_audit_log_masks_personal_data(client):
     events = client.get("/api/v1/audit-events", params={"run_id": "mask-run"},
                         headers=page_headers(MANAGER)).json()["results"]
     assert events and "Kavya" not in json.dumps(events)
+
+
+def test_the_audit_log_filters_by_person_and_role_and_says_who_with_masked_initials(client):
+    client.get("/api/v1/suppliers/SUP-001", headers=via_mcp(PROCUREMENT, run_id="who-run"))
+    client.get("/api/v1/suppliers/SUP-001", headers=via_mcp(ANALYST, run_id="who-run"))
+    mine = client.get("/api/v1/audit-events", params={"run_id": "who-run", "employee_code": "emp-101"},
+                      headers=page_headers(PROCUREMENT)).json()["results"]
+    assert [event["actor_employee_code"] for event in mine] == ["EMP-101"]
+    assert mine[0]["who"] == "Procurement N••• K••• (EMP-101)" and mine[0]["summary"].startswith("Looked up /suppliers/")
+    analysts = client.get("/api/v1/audit-events", params={"run_id": "who-run", "role": "Analyst"},
+                          headers=page_headers(MANAGER)).json()["results"]
+    assert [event["actor_role"] for event in analysts] == ["Analyst"]
+    assert "Neha" not in json.dumps(mine) and "Asha" not in json.dumps(analysts)
+
+
+def test_every_persona_reads_the_audit_log_and_sign_in_and_out_are_audited(client):
+    from tests.procure_to_pay.conftest import TEST_DEMO_PASSWORD
+
+    for code, username in ((PROCUREMENT, "neha.kulkarni"), (ANALYST, "asha.rao"), (MANAGER, "ravi.shah")):
+        assert client.post("/api/v1/sign-in", json={"username": username, "password": TEST_DEMO_PASSWORD},
+                           headers=page_headers("")).status_code == 200
+        assert client.post("/api/v1/sign-out", headers=page_headers(code)).status_code == 200
+        assert client.post("/api/v1/sign-out", headers=via_mcp(code)).status_code == 403  # the page only
+        own = client.get("/api/v1/audit-events", params={"employee_code": code, "event_type": "sign_in,sign_out"},
+                         headers=page_headers(code)).json()["results"]
+        assert [event["summary"] for event in own[:2]] == ["Logged out", "Logged in"], code
+        assert username not in json.dumps(own) and username.split(".")[0].capitalize() not in json.dumps(own)

@@ -141,7 +141,7 @@ Every call also says **who** it acts for (`X-Acting-As: EMP-102`). The system re
   - which channel it came through (`mcp`, `agent` or `page`);
   - the agent's name and the run id.
 
-  Contact names, phone numbers, e-mail addresses, bank accounts, PAN and GSTIN are masked. There is no raw log page: each **case page** shows its own part of the log as a plain history, with people shown as role, initials and employee code only (*"Sent for approval by Analyst A••• R••• (EMP-102)"*).
+  Contact names, phone numbers, e-mail addresses, bank and other account numbers, licence numbers (driving, drug, trade), PAN, Aadhaar and GSTIN are masked before anything is stored, by field name and by pattern in free text (e.g. *"Licence No: ****4471"*). Every role reads the log on the agent page's **Audit log** page (*My activity* or *Everyone*, with filters), and each **case page** shows its own part of the log as a plain history. People appear only as role, initials and employee code (*"Sent for approval by Analyst A••• R••• (EMP-102)"*). Logins and logouts are audited too.
 - **Company documents** are PDFs in `data/company_documents/`: `ap-policy.pdf` and seven `contract-*.pdf`. They are searchable, with citations such as `ap-policy.pdf §AP-4.1` or `contract-ironclad.pdf §3.1`.
 
 ---
@@ -252,6 +252,7 @@ Server-rendered pages at http://localhost:8200, with a sidebar:
 | **Upload an invoice** | Analysts only. The agent's steps appear as it works, then its proposal with **Send for approval** or **Discard** |
 | **Ask a question** | Everyone. Type, or press **🎤**, speak, and press **■**: Whisper writes it into the box for you to check before you click **Ask** (nothing is sent on its own; the recording is not kept). Answers come as **chats**: your saved chats on the left (newest first, private to you, kept after logging out), **+ New chat**, open any chat, delete one after a confirm step. Follow-up questions remember the last 6 messages of the chat. |
 | **Suppliers & orders** | Suppliers, purchase orders and goods receipts, with a page for each supplier (contract items and prices) and each order |
+| **Audit log** | Everyone (Procurement, Analyst, Manager). The masked audit log, newest first: every agent step, tool call, request, approval, refusal, login and logout. **My activity** (the default for Procurement and Analysts) or **Everyone** (the Manager's default), filtered by event, outcome, channel, role, agent run or text; each line opens to its masked details. Click a run id to read one agent run step by step |
 
 ### The models (free)
 
@@ -333,7 +334,7 @@ Every request, whether a click on the page, an agent's look-up or a call from Cl
 | Ask to record an invoice or change its status | ✖ rules | ✔ | ✖ rules | only the Supervisor, only when the Analyst clicks *Send for approval* | ✔ when acting as an Analyst |
 | Ask for a supplier, PO or goods-receipt change | ✔ | ✖ rules | ✖ rules | ✖ no such tool | ✔ when acting as Procurement |
 | Approve or reject | ✖ rules | ✖ rules | ✔ on the page, never their own request | ✖ no tool, MCP key, not a person | ✖ MCP key refused |
-| See a case history, and your own chats | ✔ | ✔ | ✔ | ✖ page key only | ✖ page key only |
+| See a case history, the Audit log page, and your own chats | ✔ | ✔ | ✔ | ✖ page key only | ✖ page key only |
 | Change the audit log | ✖ database | ✖ database | ✖ database | ✖ | ✖ |
 
 "✖ page" means the agent page refuses it, "✖ rules" the system's business rules, "✖ database" the append-only trigger.
@@ -487,8 +488,8 @@ Where each requirement of the Level 3 task "Accounts Payable Invoice Agent" stan
 |---|---|---|
 | Company system is a mock with synthetic data, behind its own MCP server | Done | Parts 1 and 2 |
 | A change to a system of record waits for a person to approve it on the page | Done | Agent page → **Approvals**; only the page key can approve |
-| Every tool call and approval is in an audit log the user can view | Done | Agent page → each **case page** → *Case history*: the agent run, the requests and the decisions, in plain sentences |
-| Personal data is masked in the audit log | Done | `procure_to_pay/audit/personal_data_masking.py`; the history shows people as role, initials and code |
+| Every agent step, tool call and approval is in an audit log the user can view | Done | Agent page → **Audit log** (every role: *My activity* / *Everyone*, filters, run by run), and each **case page** → *Case history* in plain sentences |
+| Personal data is masked in the audit log | Done | `procure_to_pay/audit/personal_data_masking.py`: names, phones, e-mails, account, licence, PAN, Aadhaar and GSTIN numbers; pages show people as role, initials and code |
 | Each request runs as a role chosen on the page; tools refuse what the role may not do | Done | **Log in** as a person, whose role decides; `REFUSED:` answers |
 | API keys from environment variables, never committed | Done | `.env` (ignored by git) |
 | A failed tool call gives a clear message, never a crash | Done | `ERROR:` / `REFUSED:` answers; messages on the page |
