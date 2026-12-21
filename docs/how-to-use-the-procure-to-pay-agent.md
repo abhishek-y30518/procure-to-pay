@@ -125,7 +125,7 @@ Every invoice has a **case page** (**Invoice cases** → click the invoice numbe
 - *Sent for approval by Analyst A••• R••• (EMP-102) (request #235)*
 - *Approved for payment by Manager R••• S••• (EMP-104)*
 
-It is built from the audit log: the lines of the agent run (by its run id), of each request about this invoice, and of the approval. People are shown by role, masked initials and employee code; contact details, bank accounts, PAN and GSTIN were masked before they were stored. Model calls and repeated look-ups are left out because they mean nothing to a reader. The run id is shown on each result and on the upload page.
+It is built from the audit log: the lines of the agent run (by its run id), of each request about this invoice, and of the approval. People are shown by role, masked initials and employee code; contact details, account and licence numbers, PAN, Aadhaar and GSTIN were masked before they were stored. The full log, for every role, is on the **Audit log** page in the sidebar. Model calls and repeated look-ups are left out because they mean nothing to a reader. The run id is shown on each result and on the upload page.
 
 ## 8. The scorecard (evaluations)
 

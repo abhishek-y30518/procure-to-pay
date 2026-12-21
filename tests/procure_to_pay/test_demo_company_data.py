@@ -5,7 +5,10 @@ text, cite-able by rule number and repeatable byte for byte; the seed loader fil
 once and only once; no stored invoice breaks the two rules the system re-checks itself.
 """
 
+import base64
 import hashlib
+import re
+import zlib
 from decimal import Decimal
 
 import pytest
@@ -81,26 +84,39 @@ def test_every_company_document_is_a_pdf_in_the_documents_folder():
     assert not list(folder.glob("*.md")), "only the printed documents belong in the documents folder"
 
 
+def pdf_content(data: bytes) -> list[bytes]:
+    """Every stream of a printed PDF, decompressed. Compressed bytes depend on the zlib build (Python 3.14 on
+    Windows ships zlib-ng), so the printed content is compared, not the compressed bytes."""
+    streams = []
+    for found in re.finditer(rb"stream\r?\n(.*?)endstream", data, re.S):
+        encoded = found.group(1).strip().removesuffix(b"~>").replace(b"\n", b"")
+        streams.append(zlib.decompress(base64.a85decode(encoded)))
+    return streams
+
+
 def test_printed_documents_are_up_to_date_and_repeatable(tmp_path):
-    """Printing again gives byte-identical files, and they equal the ones in the repository
+    """Printing again gives byte-identical files, and their content equals the ones in the repository
     (so nobody changed a policy text or a price without printing the documents again)."""
-    written = write_all_documents(tmp_path)
+    written = write_all_documents(tmp_path / "first")
+    again = {path.name: path for path in write_all_documents(tmp_path / "again")}
     folder = get_settings().company_documents_folder
     for path in written:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == \
-            hashlib.sha256((folder / path.name).read_bytes()).hexdigest(), f"{path.name}: run write_company_documents"
+            hashlib.sha256(again[path.name].read_bytes()).hexdigest(), f"{path.name}: printing is not repeatable"
+        assert pdf_content(path.read_bytes()) == pdf_content((folder / path.name).read_bytes()), \
+            f"{path.name}: run write_company_documents"
 
 
 @pytest.mark.parametrize("source", sorted(SOURCES_FOLDER.glob("*.md")), ids=lambda path: path.stem)
 def test_every_policy_rule_heading_can_be_found_in_the_pdf(source):
-    headings = [line.lstrip("#").split(" ", 1)[0] for line in source.read_text().splitlines()
+    headings = [line.lstrip("#").split(" ", 1)[0] for line in source.read_text(encoding="utf-8").splitlines()
                 if line.startswith("## ") or line.startswith("### ")]
     reader = PdfReader(get_settings().company_documents_folder / source.with_suffix(".pdf").name)
     text = "\n".join(page.extract_text() for page in reader.pages)
     for rule_id in headings:
         assert f"\n{rule_id} " in text or text.startswith(f"{rule_id} "), rule_id
     outline_titles = [entry.title for entry in reader.outline if not isinstance(entry, list)]
-    assert len(outline_titles) == sum(1 for line in source.read_text().splitlines() if line.startswith("## "))
+    assert len(outline_titles) == sum(1 for line in source.read_text(encoding="utf-8").splitlines() if line.startswith("## "))
 
 
 def test_contract_price_schedule_matches_the_erp_prices():

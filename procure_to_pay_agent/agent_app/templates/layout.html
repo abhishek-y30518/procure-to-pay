@@ -13,6 +13,8 @@
       <a href="/ask" {% if view == "ask" %}class="on" aria-current="page"{% endif %}>Ask a question</a>
       <div class="group">Purchasing</div>
       <a href="/purchasing" {% if view == "purchasing" %}class="on" aria-current="page"{% endif %}>Suppliers &amp; orders</a>
+      <div class="group">Oversight</div>
+      <a href="/audit" {% if view == "audit" %}class="on" aria-current="page"{% endif %}>Audit log</a>
     </nav>
     <div class="me">
       <div class="avatar">{{ person.full_name | initials }}</div>

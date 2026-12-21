@@ -53,7 +53,7 @@ class QuestionAgent:
         question = state["question"].strip()
         if len(question) > LONGEST_QUESTION:
             raise AgentProblem(f"Questions can be at most {LONGEST_QUESTION:,} characters; this one has {len(question):,}.")
-        verdict = await self.caller.ask_for_form("scope-check", (PROMPTS / "scope_check.txt").read_text(),
+        verdict = await self.caller.ask_for_form("scope-check", (PROMPTS / "scope_check.txt").read_text(encoding="utf-8"),
                                                  with_chat({**state, "question": question}), ScopeVerdict)
         await self.recorder.record("scope-check", "in scope" if verdict.in_scope else "not in scope",
                                    "success" if verdict.in_scope else "refused")
@@ -76,7 +76,7 @@ class QuestionAgent:
             returned.append(result)
             return result
 
-        instructions = (PROMPTS / "question_agent.txt").read_text()
+        instructions = (PROMPTS / "question_agent.txt").read_text(encoding="utf-8")
         asked = with_chat(state)
         earlier_answers = [turn["answer"] for turn in (state.get("history") or [])[-(LAST_MESSAGES // 2):]]
 

@@ -71,7 +71,7 @@ def test_only_the_slim_tables_and_columns_exist():
 
 
 def test_the_database_viewer_starts_with_the_database_and_answers_only_on_this_computer():
-    services = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text())["services"]
+    services = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
     viewer = services["database-viewer"]
     assert viewer["image"] == "adminer:6.3.2"  # a fixed version, not whatever "latest" is today
     assert viewer["ports"] == ["127.0.0.1:8080:8080"]  # never reachable from other computers

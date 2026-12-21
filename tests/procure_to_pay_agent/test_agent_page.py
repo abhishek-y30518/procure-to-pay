@@ -208,7 +208,7 @@ def test_a_case_page_tells_the_story_with_names_masked(application):
             assert part in html, part
         for name in ["Asha Rao", "Ravi Shah", "Neha Kulkarni", "Arvind Menon", "Prakash Gaikwad"]:
             assert name not in html[html.index("Case history"):], name
-        assert "/api/v1" not in html and "Audit log" not in html
+        assert "/api/v1" not in html
         assert client.get("/cases/invoice-999999").status_code == 404
 
 
@@ -342,6 +342,14 @@ def test_ac5_only_the_manager_approves_from_the_case_page_and_it_is_audited(appl
         assert [(line.actor_employee_code, line.actor_role, line.channel) for line in lines] == \
             [("EMP-104", "Manager", "page")]
 
+    # ...and the Manager reads that approval on the Audit log page, masked
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, RAVI)
+        audit = client.get("/audit", params={"event_type": "invoice_approved", "text": "BOS-INV-2041"})
+        assert "Approved for payment by Manager R••• S••• (EMP-104)" in audit.text and "Ravi Shah" not in \
+            audit.text[audit.text.index("<main"):]
+
 
 def test_the_manager_rejects_with_a_reason(application):
     client, _ = agent_page(application)
@@ -430,3 +438,60 @@ def test_amounts_are_shown_the_indian_way():
 
     assert [rupees(a) for a in ("540891.94", "98412.00", "420", "0.5", "12345678.9", None)] == \
         ["₹5,40,891.94", "₹98,412.00", "₹420.00", "₹0.50", "₹1,23,45,678.90", ""]
+
+
+# --------------------------------------------------------------------------- the audit log page, for every persona
+
+@pytest.mark.parametrize("username, code, role, initials, default_tab", [
+    (NEHA, "EMP-101", "Procurement", "N••• K•••", "My activity"),
+    (ASHA, "EMP-102", "Analyst", "A••• R•••", "My activity"),
+    (RAVI, "EMP-104", "Manager", "R••• S•••", "Everyone"),
+])
+def test_every_persona_reads_a_masked_audit_log_with_their_own_activity(application, username, code, role,
+                                                                       initials, default_tab):
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, username)
+        client.get("/purchasing/suppliers/SUP-001")  # a look-up, audited as theirs
+        page = client.get("/audit")
+        assert page.status_code == 200 and '<a href="/audit" class="on"' in page.text
+        assert f'class="on" aria-current="page">{default_tab}</a>' in page.text
+        mine = client.get("/audit", params={"tab": "mine"}).text
+        assert f"{role} {initials} ({code})" in mine and "Logged in" in mine and "Looked up /suppliers/" in mine
+        main = mine[mine.index("<main"):]
+        full_name = {"EMP-101": "Neha Kulkarni", "EMP-102": "Asha Rao", "EMP-104": "Ravi Shah"}[code]
+        assert full_name not in main and username not in main and "Prakash Gaikwad" not in main
+        everyone = client.get("/audit", params={"tab": "everyone", "role": "Manager", "event_type": "sign_in"}).text
+        assert "Manager R••• S••• (EMP-104)" in everyone or role != "Manager"
+
+
+def test_logging_out_is_written_to_the_audit_log(application):
+    client, _ = agent_page(application)
+    with client:
+        page = log_in(client, NEHA)
+        client.post("/logout", data={"csrf": csrf(page.text)})
+        log_in(client, NEHA)
+        mine = client.get("/audit", params={"tab": "mine", "event_type": "sign_out"}).text
+        assert "Logged out" in mine and "Procurement N••• K••• (EMP-101)" in mine
+
+
+def test_the_audit_log_page_ignores_unknown_filters_and_needs_a_login(application):
+    client, _ = agent_page(application)
+    with client:
+        assert client.get("/audit", follow_redirects=False).headers["location"] == "/login"
+        log_in(client, ASHA)
+        page = client.get("/audit", params={"tab": "nobody", "event_type": "drop table", "outcome": "x", "page": -3})
+        assert page.status_code == 200 and "My activity" in page.text
+
+
+def test_an_agent_run_is_in_the_audit_log_step_by_step(application):
+    # S1 may already be approved by an earlier test, so the Exceptions agent may explain a duplicate: script it
+    client, _ = agent_page(application, reading_json(SCENARIO["S1_clean_match"]), *[EXPLANATION] * 3)
+    with client:
+        log_in(client, VIKRAM)
+        run_id = run_id_of(submit(client, file_name="S1_clean_match.pdf"))
+        steps = client.get("/audit", params={"tab": "everyone", "run_id": run_id}).text
+        for part in ("Invoice file uploaded by Analyst V••• J••• (EMP-103)", "Agent read", "checks",
+                     "Agent proposed", "Looked up /purchase-orders/"):
+            assert part in steps, part
+        assert "Vikram Joshi" not in steps[steps.index("<main"):]

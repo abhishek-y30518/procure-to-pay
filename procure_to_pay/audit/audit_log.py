@@ -23,8 +23,9 @@ from sqlalchemy.orm import Session
 
 from procure_to_pay.audit.personal_data_masking import mask
 from procure_to_pay.database.connection import database_session
-from procure_to_pay.database.tables import AuditEvent, Channel
+from procure_to_pay.database.tables import AuditEvent, Channel, User
 from procure_to_pay.services.access_control import Actor, Permission, require
+from procure_to_pay.services.case_history import masked_person, sentence
 from procure_to_pay.services.errors import BusinessRuleError, NotAllowed
 from procure_to_pay.services.request_handling import as_json, paged_results
 
@@ -99,15 +100,47 @@ def event_details(event: AuditEvent) -> dict:
             "details": event.details}
 
 
+def readable_event(event: AuditEvent, names: dict[str, str]) -> dict:
+    """One audit line for the Audit log page: the stored (masked) line, plus who did it as role, masked
+    initials and employee code, and a plain sentence where the case history has one."""
+    # look-ups are told plainly: the case history's "Agent looked up..." would mislabel a person's own call
+    line = None if event.event_type == "api_call" else sentence(event, names)
+    who = masked_person(event.actor_role, names.get(event.actor_employee_code or ""), event.actor_employee_code)
+    return {**event_details(event), "who": who, "summary": line["text"] if line else plain_summary(event)}
+
+
+def plain_summary(event: AuditEvent) -> str:
+    """A short sentence for lines the case history leaves out (logins, look-ups, model calls)."""
+    details = event.details or {}
+    if event.event_type == "sign_in":
+        return "Logged in" if event.outcome == "success" else f"Login refused: {details.get('reason') or 'wrong sign-in'}"
+    if event.event_type == "sign_out":
+        return "Logged out"
+    if event.event_type == "api_call":
+        method, _, endpoint = event.action.partition(" ")
+        verb = {"GET": "Looked up", "POST": "Sent", "DELETE": "Deleted"}.get(method, method)
+        text = f"{verb} {endpoint.removeprefix('/api/v1')}"
+        if event.outcome != "success":
+            text += f" ({event.outcome}{': ' + details['problem'] if details.get('problem') else ''})"
+        return text
+    if event.event_type == "agent_step":
+        return f"Agent {event.agent_name or ''}: {event.action}".replace("  ", " ")
+    return event.action
+
+
 def search_events(session: Session, actor: Actor, *, run_id: str | None = None, outcome: str | None = None,
                   channel: str | None = None, event_type: str | None = None, text: str | None = None,
+                  employee_code: str | None = None, role: str | None = None,
                   since: datetime | None = None, limit: int | None = None, offset: int | None = None) -> dict:
-    """The audit log, newest first, for anyone allowed to read it (every role; already masked)."""
+    """The audit log, newest first, for anyone allowed to read it (every role; already masked).
+    employee_code / role: only what one person, or one role, did (e.g. "My activity" on the page)."""
 
     require(actor, Permission.VIEW_AUDIT_LOG)
     query = select(AuditEvent)
     for column, value in ((AuditEvent.run_id, run_id), (AuditEvent.outcome, outcome),
-                          (AuditEvent.channel, channel), (AuditEvent.event_type, event_type)):
+                          (AuditEvent.channel, channel), (AuditEvent.event_type, event_type),
+                          (AuditEvent.actor_employee_code, (employee_code or "").upper() or None),
+                          (AuditEvent.actor_role, role)):
         if value:  # one value, or several separated by commas
             query = query.where(column.in_([part.strip() for part in value.split(",") if part.strip()]))
     if since:
@@ -115,5 +148,8 @@ def search_events(session: Session, actor: Actor, *, run_id: str | None = None, 
     if text and text.strip():
         pattern = f"%{text.strip()}%"
         query = query.where(or_(AuditEvent.action.ilike(pattern), AuditEvent.target_reference.ilike(pattern),
-                                AuditEvent.actor_employee_code.ilike(pattern)))
-    return paged_results(session, query.order_by(AuditEvent.id.desc()), event_details, limit, offset)
+                                AuditEvent.actor_employee_code.ilike(pattern), AuditEvent.agent_name.ilike(pattern),
+                                AuditEvent.run_id.ilike(pattern)))
+    names = dict(session.execute(select(User.employee_code, User.full_name)).all())
+    return paged_results(session, query.order_by(AuditEvent.id.desc()),
+                         lambda event: readable_event(event, names), limit, offset)

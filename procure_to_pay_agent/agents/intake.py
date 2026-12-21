@@ -23,7 +23,7 @@ from procure_to_pay_agent.reading.vision_reader import read_pictures
 from procure_to_pay_agent.reasoning.matching import check_invoice_math
 from procure_to_pay_agent.reasoning.rules import cite
 
-INSTRUCTIONS = (Path(__file__).resolve().parents[1] / "prompts" / "intake.txt").read_text()
+INSTRUCTIONS = (Path(__file__).resolve().parents[1] / "prompts" / "intake.txt").read_text(encoding="utf-8")
 MUST_BE_READ = {"supplier_name": "supplier name", "invoice_number": "invoice number", "invoice_date": "invoice date",
                 "po_number": "PO number", "subtotal": "subtotal", "total": "total"}
 

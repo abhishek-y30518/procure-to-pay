@@ -66,11 +66,14 @@ def list_people(session: Session = Depends(database_work), caller: Actor = Depen
 def audit_events(run_id: str | None = Query(None, description="Every event of one agent run"),
                  outcome: str | None = Query(None, description="success, refused or error"),
                  channel: str | None = Query(None, description="mcp, agent or page"),
-                 event_type: str | None = None, text: str | None = None,
+                 event_type: str | None = None, text: str | None = Query(None, max_length=100),
+                 employee_code: str | None = Query(None, max_length=20, description="Only what this person did"),
+                 role: str | None = Query(None, max_length=40, description="Only what this role did"),
                  limit: int | None = Query(None, ge=1), offset: int | None = Query(None, ge=0),
                  caller: Actor = Depends(page_caller), session: Session = Depends(database_work)):
     return answer(audit_log.search_events(session, caller, run_id=run_id, outcome=outcome, channel=channel,
-                                          event_type=event_type, text=text, limit=limit, offset=offset))
+                                          event_type=event_type, text=text, employee_code=employee_code,
+                                          role=role, limit=limit, offset=offset))
 
 
 class AgentStep(BaseModel):

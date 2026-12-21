@@ -42,7 +42,7 @@ def test_scans_and_photos_are_read_on_groq_by_default_or_in_lm_studio_if_chosen(
         AgentSettings.from_environment({"AGENT_VISION_PROVIDER": "openai-paid"})
     key_like = re.compile(r"(gsk_|p2p_)[A-Za-z0-9_-]{16,}")
     for source in AGENT_PACKAGE.rglob("*.py"):
-        assert not key_like.search(source.read_text()), f"a key-like secret in {source}"
+        assert not key_like.search(source.read_text(encoding="utf-8")), f"a key-like secret in {source}"
 
 
 def test_lm_studio_on_this_same_machine_works_directly_and_from_docker():
@@ -58,7 +58,7 @@ def test_lm_studio_on_this_same_machine_works_directly_and_from_docker():
 
 def test_the_agent_reaches_the_company_only_through_mcp():
     for source in AGENT_PACKAGE.rglob("*.py"):
-        for node in ast.walk(ast.parse(source.read_text())):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else \
                 [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             for name in names:

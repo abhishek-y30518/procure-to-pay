@@ -20,6 +20,8 @@
   POST /runs/{run_id}/discard        drops the run
   GET  /purchasing                   Suppliers & orders: suppliers, purchase orders and goods receipts
   GET  /purchasing/suppliers/{id}, /purchasing/orders/{po_number}   one supplier, one order
+  GET  /audit                        everyone: the audit log (masked): "My activity" or everyone's, with filters
+                                     for event, outcome, channel, role, run and text, 50 a page
 
 People log in with their username and the one demo password (PROCURE_TO_PAY_DEMO_PASSWORD); the session
 ends after 60 minutes without use. The page reaches the application with its own key (page key) and the
@@ -69,6 +71,15 @@ CASE_TABS = [("", "All"), ("waiting", "Waiting"), ("on_hold", "On hold"), ("exce
              ("duplicate", "Duplicate"), ("approved", "Approved"), ("rejected", "Rejected")]
 CASES_PER_PAGE, ROWS_PER_PAGE = 25, 25
 PURCHASING_TABS = [("suppliers", "Suppliers"), ("orders", "Purchase orders"), ("receipts", "Goods receipts")]
+AUDIT_TABS = [("mine", "My activity"), ("everyone", "Everyone")]
+AUDIT_PER_PAGE = 50
+AUDIT_EVENT_TYPES = [("", "Any event"), ("agent_step", "Agent steps"), ("api_call", "Tool calls and look-ups"),
+                     ("change_requested", "Requests"), ("request_decided", "Decisions"),
+                     ("invoice_approved", "Invoice approvals"), ("refusal", "Refusals"),
+                     ("rule_failed", "Business rule failures"), ("sign_in", "Logins"), ("sign_out", "Logouts")]
+AUDIT_OUTCOMES = [("", "Any outcome"), ("success", "Success"), ("refused", "Refused"), ("error", "Error")]
+AUDIT_CHANNELS = [("", "Any channel"), ("page", "Page"), ("agent", "Agent"), ("mcp", "MCP")]
+AUDIT_ROLES = [("", "Any role"), ("Analyst", "Analyst"), ("Manager", "Manager"), ("Procurement", "Procurement")]
 
 
 def clock() -> float:
@@ -210,9 +221,14 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
         return RedirectResponse("/", status_code=303)
 
     @app.post("/logout", response_class=HTMLResponse)
-    def log_out(request: Request, csrf: str = Form("")):
+    async def log_out(request: Request, csrf: str = Form("")):
         if not csrf_ok(request, csrf):
             return refused()
+        if person := request.session.get("person"):
+            try:  # the logout goes into the audit log too; a failure here must not keep anyone logged in
+                await application_call(person["employee_code"], "POST", "/sign-out")
+            except ApplicationProblem:
+                pass
         forget(request)
         request.session["note"] = "You have logged out."
         return to_login()
@@ -557,6 +573,37 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
             return await problem_page(request, problem, "purchasing", "Purchase order")
         return await render(request, "order.html", "purchasing", order=order, receipts=receipts["results"],
                             cases=cases)
+
+    # ----------------------------------------------------------------------------- the audit log
+
+    @app.get("/audit", response_class=HTMLResponse)
+    async def audit_page(request: Request, tab: str = "", event_type: str = "", outcome: str = "", channel: str = "",
+                         role: str = "", run_id: str = "", text: str = "", page: int = 1):
+        """Every role reads the audit log here. It is masked before it is stored: people appear as role,
+        initials and employee code, and details never show names, phones, accounts or licence numbers."""
+        if not (person := signed_in(request)):
+            return to_login()
+        tab = tab if tab in dict(AUDIT_TABS) else ("everyone" if person["role"] == DECIDER_ROLE else "mine")
+        page = max(1, page)
+        chosen = {"event_type": event_type if event_type in dict(AUDIT_EVENT_TYPES) else "",
+                  "outcome": outcome if outcome in dict(AUDIT_OUTCOMES) else "",
+                  "channel": channel if channel in dict(AUDIT_CHANNELS) else "",
+                  "role": role if role in dict(AUDIT_ROLES) and tab == "everyone" else "",
+                  "run_id": run_id.strip()[:64], "text": text.strip()[:100]}
+        search = {key: value for key, value in chosen.items() if value}
+        params = {**search, "limit": AUDIT_PER_PAGE, "offset": (page - 1) * AUDIT_PER_PAGE}
+        if tab == "mine":
+            params["employee_code"] = person["employee_code"]
+        try:
+            found = await application_call(person["employee_code"], "GET", "/audit-events", params=params)
+        except ApplicationProblem as problem:
+            found, message = {"total": 0, "results": []}, str(problem)
+        else:
+            message = None
+        return await render(request, "audit.html", "audit", message=message, found=found, tab=tab, tabs=AUDIT_TABS,
+                            search=search, chosen=chosen, page=page, pages=max(1, -(-found["total"] // AUDIT_PER_PAGE)),
+                            event_types=AUDIT_EVENT_TYPES, outcomes=AUDIT_OUTCOMES, channels=AUDIT_CHANNELS,
+                            roles=AUDIT_ROLES)
 
     return app
 
