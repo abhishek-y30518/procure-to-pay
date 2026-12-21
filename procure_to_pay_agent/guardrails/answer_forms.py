@@ -11,7 +11,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
 GSTIN_SHAPE = r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
 
@@ -28,11 +28,20 @@ def plain_amount(value):
     return value
 
 
+def to_paise(value: Decimal | None) -> Decimal | None:
+    """Money with at least two decimals: a model may write 98412.0 or 98412 for 98412.00. Only padded,
+    never rounded, so a price read as 12.3456 stays exactly that."""
+    if value is not None and value.is_finite() and value.as_tuple().exponent > -2:
+        return value.quantize(Decimal("0.01"))
+    return value
+
+
 def blank_is_none(value):
     return None if isinstance(value, str) and not value.strip() else value
 
 
 Amount = Annotated[Decimal, BeforeValidator(plain_amount)]
+Money = Annotated[Decimal, BeforeValidator(plain_amount), AfterValidator(to_paise)]
 Text = Annotated[str | None, BeforeValidator(blank_is_none)]
 StateCode = Annotated[Annotated[str, StringConstraints(pattern=r"^\d{2}$")] | None, BeforeValidator(blank_is_none)]
 Gstin = Annotated[Annotated[str, StringConstraints(pattern=GSTIN_SHAPE)] | None, BeforeValidator(blank_is_none)]
@@ -43,8 +52,8 @@ class InvoiceLine(BaseModel):
     item_code: Text = None
     description: Text = None
     quantity: Amount | None = None
-    unit_price: Amount | None = None
-    line_total: Amount | None = None
+    unit_price: Money | None = None
+    line_total: Money | None = None
 
 
 class InvoiceReading(BaseModel):
@@ -57,11 +66,11 @@ class InvoiceReading(BaseModel):
     po_number: Text = None
     place_of_supply_state_code: StateCode = Field(default=None, description="the 2-digit state code after 'Place of supply'")
     lines: list[InvoiceLine] = Field(default_factory=list)
-    subtotal: Amount | None = None
-    cgst_amount: Amount | None = None
-    sgst_amount: Amount | None = None
-    igst_amount: Amount | None = None
-    total: Amount | None = None
+    subtotal: Money | None = None
+    cgst_amount: Money | None = None
+    sgst_amount: Money | None = None
+    igst_amount: Money | None = None
+    total: Money | None = None
 
 
 HEADER_FIELDS = ("supplier_name", "supplier_gstin", "invoice_number", "invoice_date", "po_number",

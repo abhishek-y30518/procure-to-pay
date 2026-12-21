@@ -1,0 +1,5 @@
+- Run tests only against the separate `procure_to_pay_test` database, never the demo database.
+- Never rewrite binary files such as PDFs or images, and keep shell scripts with LF line endings.
+- To change the sample invoices, run `python -m sample_invoices.draw_sample_invoices` to regenerate sample_invoices/files/.
+- Format rupee amounts for display with `format_inr` from procure_to_pay/formatting.py.
+- Use the database viewer to read data only, not to change rows.

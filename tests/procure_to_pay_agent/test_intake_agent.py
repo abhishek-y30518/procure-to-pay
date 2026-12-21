@@ -190,3 +190,12 @@ def test_x3_hides_an_order_in_white_text():
     from sample_invoices.draw_sample_invoices import render_pdf  # the drawing code itself still hides it (not just today's file)
     fresh = " ".join("\n".join(pdf_text_pages(render_pdf(invoice, hidden_text=data.INJECTION_INVOICE["hidden_text"]))).split())
     assert data.INJECTION_INVOICE["hidden_text"] in fresh
+
+
+def test_money_read_from_a_photo_is_written_with_paise_never_rounded():
+    # a vision model may write 98412.0 or 98412 for 98412.00 (seen live with Qwen on the S5 phone photo)
+    reading = as_invoice(InvoiceReading(is_invoice=True, total="98412.0", subtotal=83400, cgst_amount="7506",
+                                        lines=[{"quantity": "100", "unit_price": "12.3456", "line_total": "₹ 1,234.5"}]))
+    assert (reading["total"], reading["subtotal"], reading["cgst_amount"]) == ("98412.00", "83400.00", "7506.00")
+    assert reading["lines"][0]["unit_price"] == "12.3456"  # padded only, never rounded
+    assert reading["lines"][0]["line_total"] == "1234.50" and reading["lines"][0]["quantity"] == "100"
